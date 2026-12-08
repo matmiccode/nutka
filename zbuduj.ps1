@@ -33,9 +33,9 @@ function Wydaj-NaGitHubie {
     if (git status --porcelain --untracked-files=no) { throw "Są niezacommitowane zmiany - najpierw commit i push, potem wydanie." }  # nieśledzone (np. AGENTS.md) nie blokują
     if (-not (& $py -c "import aktualizacja_programu as a; print(a.KLUCZ_PUBLICZNY)")) { throw "Brak KLUCZ_PUBLICZNY w aktualizacja_programu.py - odpal podpis_wydania.py nowy-klucz." }
     # podpis wiąże plik z numerem wersji: stary instalator podpisany nowym numerem = pętla aktualizacji u ludzi
-    $plik = Get-Item "dist\Nutka-Setup.exe"
-    if ($plik.VersionInfo.ProductVersion -notmatch "^$([regex]::Escape($Wersja))(\.0)?$") {
-        throw "dist\Nutka-Setup.exe ma wersję $($plik.VersionInfo.ProductVersion), a wydajesz $Wersja - zbuduj od nowa."
+    $wersjaPliku = "$((Get-Item "dist\Nutka-Setup.exe").VersionInfo.ProductVersion)".Trim()  # Inno dopełnia spacjami
+    if ($wersjaPliku -notmatch "^$([regex]::Escape($Wersja))(\.0)?$") {
+        throw "dist\Nutka-Setup.exe ma wersję $wersjaPliku, a wydajesz $Wersja - zbuduj od nowa."
     }
     git push -q; Sprawdz "git push"
     # strażnik opisu (krok A): sekcja z CHANGELOG.md z datą i akapitem po angielsku, bez danych firmy i drugiego wydania
