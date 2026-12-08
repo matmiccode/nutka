@@ -89,7 +89,8 @@ $zip = Join-Path $build "ffmpeg.zip"
 if (-not (Test-Path $zip) -or ((Get-Item $zip).LastWriteTime -lt (Get-Date).AddDays(-7))) {
     Invoke-WebRequest $FfmpegZip -OutFile $zip -UseBasicParsing
 }
-tar -xf $zip -C $build; Sprawdz "Rozpakowanie ffmpeg"
+# tar z Windows, nie z Gita (uruchomiony z Git Basha PowerShell dostaje jego PATH, a tar Gita nie rozumie C:\...)
+& "$env:SystemRoot\System32\tar.exe" -xf $zip -C $build; Sprawdz "Rozpakowanie ffmpeg"
 $rozpakowany = Get-ChildItem $build -Directory -Filter "ffmpeg-*-win64-gpl-shared" | Select-Object -First 1
 Copy-Item "$($rozpakowany.FullName)\bin\*" $narzedzia
 Copy-Item "$($rozpakowany.FullName)\LICENSE.txt" "$narzedzia\LICENSE-ffmpeg.txt"
