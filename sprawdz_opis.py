@@ -102,10 +102,10 @@ def main(argumenty: list[str]) -> int:
         elif not a.startswith("-") and wersja is None:
             wersja = a
         else:
-            print(__doc__, file=sys.stderr)
+            print(__doc__, f"Złe wywołanie: {argumenty}", sep="\n", file=sys.stderr)
             return 2
     if bool(wersja) == bool(plik):
-        print(__doc__, file=sys.stderr)
+        print(__doc__, f"Złe wywołanie: {argumenty}", sep="\n", file=sys.stderr)
         return 2
 
     if plik:

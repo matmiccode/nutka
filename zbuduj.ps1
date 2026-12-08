@@ -61,8 +61,8 @@ if ($Wydanie -and $Publikuj) { throw "-Wydanie buduje i publikuje, -Publikuj tyl
 
 Krok "Strażnik opisu Co nowego"
 # zatrzymuje build już na starcie; build testowy (bez wydania) może mieć sekcję jeszcze „w przygotowaniu”
-$tryb = if ($Wydanie -or $Publikuj) { @() } else { @("--szkic") }
-py -3.12 sprawdz_opis.py $Wersja @tryb; Sprawdz "Strażnik opisu (sprawdz_opis.py)"
+if ($Wydanie -or $Publikuj) { py -3.12 sprawdz_opis.py $Wersja } else { py -3.12 sprawdz_opis.py $Wersja --szkic }
+Sprawdz "Strażnik opisu (sprawdz_opis.py)"
 
 if ($Publikuj) {
     if (-not (Test-Path $py)) { throw "Brak $py - najpierw zbuduj.ps1 (build), przetestuj exe, potem -Publikuj." }
