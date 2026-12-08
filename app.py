@@ -2184,6 +2184,6 @@ if __name__ == "__main__":
         sys.exit(autotest())
     elif len(sys.argv) > 1 and sys.argv[1] == "--wersje":  # test kandydata w aktualizacje.py
         wyjscie_utf8()
-        print(json.dumps(aktualizacje.wersje_importem()))
+        sys.exit(aktualizacje.test_kandydata())  # zepsuty kandydat = kod 1, bez okna z tracebackiem
     else:
         Aplikacja().mainloop()

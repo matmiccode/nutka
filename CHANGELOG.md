@@ -3,6 +3,19 @@
 Format: najnowsze na górze. Sekcja wersji jest jednocześnie opisem „Co nowego”, który program pokazuje
 przy proponowaniu aktualizacji – pisz ją dla zwykłego użytkownika.
 
+## [1.8.1] – w przygotowaniu
+
+- **Koniec z oknem błędu przy starcie.** Od połowy listopada Nutka 1.8.0 przy każdym włączeniu pokazywała okno
+  z niezrozumiałym błędem (nowa wersja jednej z bibliotek nie pasowała do programu). Nutka po cichu ją pomija,
+  a okno już się nie pojawia.
+- **YouTube znowu na bieżąco.** Przez ten sam kłopot Nutka przestała też dociągać poprawki pod zmiany
+  w YouTube. Teraz każda część aktualizuje się osobno, więc jedna zepsuta nie blokuje pozostałych.
+
+In English: **No more error window at startup** – since mid-November Nutka 1.8.0 showed a cryptic error window
+every time it started (a new version of one of its libraries didn't fit the program); Nutka now skips it quietly.
+**YouTube fixes flow again** – the same problem stopped Nutka from picking up fixes for YouTube changes; each part
+now updates on its own, so one broken part no longer holds back the rest.
+
 ## [1.8.0] – 2026-11-11
 
 - **Karaoke w Nutce.** W trakcie odsłuchu obok „Następny” jest przycisk „Karaoke”: okno z tekstem piosenki,

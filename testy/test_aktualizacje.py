@@ -1,15 +1,22 @@
-"""Ciche aktualizacje pakietów (aktualizacje.py) bez sieci: wersje, wymagany yt-dlp-ejs, sys.path, sprzątanie."""
+"""Ciche aktualizacje pakietów (aktualizacje.py) bez sieci: wersje, górne granice, wymagany yt-dlp-ejs, test kandydata
+(--wersje), sys.path, sprzątanie."""
 
+import io
 import json
 import os
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
 import aktualizacje as ak
+
+KORZEN = Path(__file__).resolve().parent.parent
 
 
 class Wersje(unittest.TestCase):
@@ -64,12 +71,35 @@ class Aktualizuj(unittest.TestCase):
         stan = json.loads((self.tmp / "aktywne.json").read_text(encoding="utf-8"))
         self.assertTrue(Path(stan["yt-dlp"]).is_dir())
 
+    def log(self) -> str:
+        plik = self.tmp / "aktualizacje.log"
+        return plik.read_text(encoding="utf-8") if plik.exists() else ""
+
     def test_zepsuty_kandydat_wycofany(self):
-        with mock.patch.object(ak, "_sprawdz_w_procesie", return_value={}):  # import w nowym procesie padł
-            with self.assertRaises(RuntimeError):
-                ak.aktualizuj(["exe"])
+        # import w nowym procesie padł: zostajemy przy tym, co działa, a w logu jest powód
+        blad = {"błąd": "ModuleNotFoundError: No module named 'wreq'"}
+        with mock.patch.object(ak, "_sprawdz_w_procesie", return_value=blad):
+            self.assertEqual(ak.aktualizuj(["exe"]), {})
         self.assertFalse((self.tmp / "aktywne.json").exists())
         self.assertFalse((self.tmp / "yt-dlp-2026.11.4.232659.dev0").exists())
+        self.assertIn("odrzucono", self.log())
+        self.assertIn("wreq", self.log())
+
+    def test_zepsuty_pakiet_nie_blokuje_pozostalych(self):
+        # zgłoszenia 11.11 i 18.11: nowe spotapi nie przechodziło testu, a razem z nim przepadał każdy nowy yt-dlp
+        self.najnowsze["spotapi"] = "1.2.9"
+
+        def test_w_procesie(_exe, stan):
+            if "spotapi" in stan:
+                return {"błąd": "ImportError: cannot import name 'PublicAlbum' from 'spotapi'"}
+            return dict(self.wersje, **{"yt-dlp": "2026.11.4.232659dev", "yt-dlp-ejs": "0.8.0"})
+        with mock.patch.object(ak, "_sprawdz_w_procesie", side_effect=test_w_procesie):
+            self.assertEqual(ak.aktualizuj(["exe"]), {"yt-dlp": "2026.11.4.232659.dev0"})
+        stan = json.loads((self.tmp / "aktywne.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(stan), {"yt-dlp"})
+        self.assertFalse((self.tmp / "spotapi-1.2.9").exists())
+        self.assertIn("spotapi", self.log())
+        self.assertIn("PublicAlbum", self.log())
 
     def test_zainstalowana_w_innym_zapisie_to_nie_nowa(self):
         # po udanej aktualizacji pakiet mówi „…dev”, a PyPI dalej „….dev0” - nie pobieramy go co 6 godzin od nowa
@@ -78,6 +108,58 @@ class Aktualizuj(unittest.TestCase):
             self.assertEqual(ak.aktualizuj(["exe"]), {})
         test.assert_not_called()
         self.assertEqual(self.rozpakowane, [])
+
+
+class Granice(unittest.TestCase):
+    """„spotapi<2” z requirements.txt obowiązuje też ciche aktualizacje (zgłoszenia 11.11 i 18.11: 2.x nie działa)."""
+
+    @staticmethod
+    def pypi(*wersje, najnowsza=None):
+        return json.dumps({"info": {"version": najnowsza or wersje[-1]},
+                           "releases": {w: [{"packagetype": "bdist_wheel"}] for w in wersje}}).encode()
+
+    def test_spotapi_zostaje_przy_1x(self):
+        with mock.patch.object(ak, "_pobierz", return_value=self.pypi("1.2.7", "1.2.8", "2.0.0", "2.1.0", "2.1.3")):
+            self.assertEqual(ak._najnowsza("spotapi"), "1.2.8")
+
+    def test_bez_wersji_probnych_i_wycofanych(self):
+        dane = json.loads(self.pypi("1.2.8", "1.2.9", "1.3.0rc1", "1.3.0b2", najnowsza="1.2.9"))
+        dane["releases"]["1.2.9"][0]["yanked"] = True
+        with mock.patch.object(ak, "_pobierz", return_value=json.dumps(dane).encode()):
+            self.assertEqual(ak._najnowsza("spotapi"), "1.2.8")
+
+    def test_zgodne_z_requirements(self):
+        # jedno ograniczenie w dwóch miejscach (pip przy budowie, ciche aktualizacje w exe) - muszą się zgadzać
+        tekst = (KORZEN / "requirements.txt").read_text(encoding="utf-8")
+        z_requirements = dict(re.findall(r"^([A-Za-z0-9_.-]+)\s*<\s*([\d.]+)\s*$", tekst, re.M))
+        self.assertEqual(z_requirements, ak.GRANICE)
+
+
+class TestKandydata(unittest.TestCase):
+    """--wersje: zepsuty kandydat = kod 1 i powód na stderr, bez wyjątku - w exe wyjątek = okno z tracebackiem."""
+
+    def test_blad_importu_bez_wyjatku(self):
+        wyjscie, bledy = io.StringIO(), io.StringIO()
+        blad = ImportError("cannot import name 'PublicAlbum' from 'spotapi'")
+        with mock.patch.object(ak, "wersje_importem", side_effect=blad), redirect_stdout(wyjscie), redirect_stderr(bledy):
+            self.assertEqual(ak.test_kandydata(), 1)
+        self.assertEqual(wyjscie.getvalue(), "")
+        self.assertIn("PublicAlbum", bledy.getvalue())
+
+    def test_app_wersje_z_zepsutym_pakietem(self):
+        # cała gałąź „app.py --wersje” w osobnym procesie, jak przy cichej aktualizacji: na początku ścieżki
+        # spotapi bez PublicAlbum (jak 2.1.0 z 18.11)
+        katalog = Path(tempfile.mkdtemp(prefix="nutka-test-zepsuty-"))
+        self.addCleanup(shutil.rmtree, katalog, True)
+        (katalog / "spotapi").mkdir()
+        (katalog / "spotapi" / "__init__.py").write_text("# jak spotapi 2.x: bez PublicAlbum\n", encoding="utf-8")
+        sciezka = os.pathsep.join(filter(None, [str(katalog), os.environ.get("PYTHONPATH")]))
+        r = subprocess.run([sys.executable, "app.py", "--wersje"], cwd=KORZEN, capture_output=True, text=True,
+                           encoding="utf-8", env={**os.environ, "PYTHONPATH": sciezka}, timeout=180)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual(r.stdout, "")
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("PublicAlbum", r.stderr)
 
 
 class Tymczasowy(unittest.TestCase):
