@@ -3,7 +3,7 @@
 Format: najnowsze na górze. Sekcja wersji jest jednocześnie opisem „Co nowego”, który program pokazuje
 przy proponowaniu aktualizacji – pisz ją dla zwykłego użytkownika.
 
-## [1.8.1] – w przygotowaniu
+## [1.8.1] – 2026-12-08
 
 - **Koniec z oknem błędu przy starcie.** Od połowy listopada Nutka 1.8.0 przy każdym włączeniu pokazywała okno
   z niezrozumiałym błędem (nowa wersja jednej z bibliotek nie pasowała do programu). Nutka po cichu ją pomija,

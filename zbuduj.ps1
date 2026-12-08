@@ -9,11 +9,15 @@
 #   zbuduj.ps1                 sam build do dist\ (nic nie publikuje - do testów)
 #   zbuduj.ps1 -Wydanie        build + wydanie vX.Y.Z na GitHubie (instalator + podpis Ed25519, opis z CHANGELOG.md);
 #                              wymaga klucza prywatnego z podpis_wydania.py (poza repo, %APPDATA%\MATCODE)
+#   zbuduj.ps1 -Publikuj       samo wydanie już zbudowanego i przetestowanego dist\Nutka-Setup.exe (bez drugiej budowy)
 #   zbuduj.ps1 -Pakiety "yt-dlp==2026.7.4,ytmusicapi==1.11.5"  celowo stare pakiety = test cichych aktualizacji
 #
 # Wersję bierzemy z WERSJA w app.py (jedno źródło prawdy) - przed wydaniem podbij ją i dopisz sekcję w CHANGELOG.md.
+# Kroki MATCODE (centrala, WYDANIA.md): strażnik opisu sprawdz_opis.py zatrzymuje build i wydanie, gdy opis
+# „Co nowego” zdradza firmę albo drugie wydanie; po publikacji sprawdz_wydanie.py sprawdza to, co faktycznie leży
+# na GitHubie (podpis, SHA256, opis, strona) - da się go też puścić osobno.
 
-param([string]$Pakiety = "", [switch]$Wydanie)
+param([string]$Pakiety = "", [switch]$Wydanie, [switch]$Publikuj)
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -28,16 +32,21 @@ function Sprawdz([string]$co) { if ($LASTEXITCODE -ne 0) { throw "$co nie wyszł
 function Wydaj-NaGitHubie {
     if (git status --porcelain --untracked-files=no) { throw "Są niezacommitowane zmiany - najpierw commit i push, potem wydanie." }  # nieśledzone (np. AGENTS.md) nie blokują
     if (-not (& $py -c "import aktualizacja_programu as a; print(a.KLUCZ_PUBLICZNY)")) { throw "Brak KLUCZ_PUBLICZNY w aktualizacja_programu.py - odpal podpis_wydania.py nowy-klucz." }
+    # podpis wiąże plik z numerem wersji: stary instalator podpisany nowym numerem = pętla aktualizacji u ludzi
+    $plik = Get-Item "dist\Nutka-Setup.exe"
+    if ($plik.VersionInfo.ProductVersion -notmatch "^$([regex]::Escape($Wersja))(\.0)?$") {
+        throw "dist\Nutka-Setup.exe ma wersję $($plik.VersionInfo.ProductVersion), a wydajesz $Wersja - zbuduj od nowa."
+    }
     git push -q; Sprawdz "git push"
-    $changelog = Get-Content CHANGELOG.md -Raw -Encoding UTF8
-    $sekcja = [regex]::Match($changelog, "(?ms)^## \[$([regex]::Escape($Wersja))\][^\n]*\n(.*?)(?=^## \[|\z)").Groups[1].Value.Trim()
-    if (-not $sekcja) { throw "Brak sekcji ## [$Wersja] w CHANGELOG.md - to jest opis 'Co nowego' w programie." }
+    # strażnik opisu (krok A): sekcja z CHANGELOG.md z datą i akapitem po angielsku, bez danych firmy i drugiego wydania
     $notatki = Join-Path $env:TEMP "nutka-notatki.md"
-    [IO.File]::WriteAllText($notatki, $sekcja, [Text.UTF8Encoding]::new($false))
+    & $py sprawdz_opis.py $Wersja --zapisz $notatki; Sprawdz "Strażnik opisu (sprawdz_opis.py)"
     # podpis autora: bez pliku Nutka-Setup.podpis.json zainstalowane Nutki nie zaproponują tej wersji
     & $py podpis_wydania.py podpisz "dist\Nutka-Setup.exe" $Wersja; Sprawdz "podpis wydania"
     gh release create "v$Wersja" "dist\Nutka-Setup.exe" "dist\Nutka-Setup.podpis.json" --title "Nutka $Wersja" --notes-file $notatki; Sprawdz "gh release create"
     Write-Host "Wydanie v$Wersja jest na GitHubie - zainstalowane programy zaproponują aktualizację." -ForegroundColor Green
+    Krok "Sprawdzenie po publikacji (to, co faktycznie leży na GitHubie)"
+    & $py sprawdz_wydanie.py $Wersja; Sprawdz "Sprawdzenie po publikacji (sprawdz_wydanie.py)"
 }
 
 $build = Join-Path $PSScriptRoot "build"
@@ -47,7 +56,20 @@ $narzedzia = Join-Path $build "narzedzia"
 $FfmpegZip = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip"
 
 Write-Host "Nutka $Wersja" -ForegroundColor Cyan
-if ($Wydanie -and $Pakiety) { throw "-Wydanie z -Pakiety (celowo starymi) nie ma sensu - to build testowy." }
+if (($Wydanie -or $Publikuj) -and $Pakiety) { throw "Wydanie z -Pakiety (celowo starymi) nie ma sensu - to build testowy." }
+if ($Wydanie -and $Publikuj) { throw "-Wydanie buduje i publikuje, -Publikuj tylko publikuje gotowy dist - wybierz jedno." }
+
+Krok "Strażnik opisu Co nowego"
+# zatrzymuje build już na starcie; build testowy (bez wydania) może mieć sekcję jeszcze „w przygotowaniu”
+$tryb = if ($Wydanie -or $Publikuj) { @() } else { @("--szkic") }
+py -3.12 sprawdz_opis.py $Wersja @tryb; Sprawdz "Strażnik opisu (sprawdz_opis.py)"
+
+if ($Publikuj) {
+    if (-not (Test-Path $py)) { throw "Brak $py - najpierw zbuduj.ps1 (build), przetestuj exe, potem -Publikuj." }
+    Krok "Wydanie na GitHubie (gotowy dist\Nutka-Setup.exe)"
+    Wydaj-NaGitHubie
+    exit 0
+}
 
 Krok "Środowisko do budowania (świeże pakiety)"
 if (-not (Test-Path $py)) {
