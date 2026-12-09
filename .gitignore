@@ -10,6 +10,9 @@ dist/
 # notatki projektowe dla asystenta - lokalnie, nie publicznie
 CLAUDE.md
 AGENTS.md
+PROGRESS.md
+HISTORIA.md
+notatki/
 narzedzia/
 
 # ustawienia Claude tylko dla tego komputera (zgody na komendy)
